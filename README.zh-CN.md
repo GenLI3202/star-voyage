@@ -15,6 +15,52 @@ Claude 桌面端的一套皮肤（mod）：一艘飞往你自己定下的那一�
 - **两个音**：出发一个，抵达一个。
 - **省着用**：默认只在有事发生时播放动画，默认不用 App 的毛玻璃面板。两样都是量过之后定的，见"内存"一节。
 
+## 效果预览
+
+同一组状态的两种主题：夜里是深空，白天是 Claude 的暖纸色（皮肤跟随系统的明暗模式）。图是用皮肤自己的 `scene()`（应用调用的那个函数）画的，放在一段虚构文字的模拟对话里；航程、港湾、小队的名字都是占位的。[`docs/build-previews.sh`](docs/build-previews.sh) 可以重新生成。
+
+### 打字：镜头拉近，引擎发亮
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/typing-night.gif" width="400"> | <img src="docs/images/typing-day.gif" width="400"> |
+
+### 发送：扎进飞船，然后星际穿梭
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/warp-night.gif" width="400"> | <img src="docs/images/warp-day.gif" width="400"> |
+
+### 回答结束：镜头拉回星图，一句诗浮现
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/arrive-night.gif" width="400"> | <img src="docs/images/arrive-day.gif" width="400"> |
+
+### 入港：缓存凉了
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/harbour-night.gif" width="400"> | <img src="docs/images/harbour-day.gif" width="400"> |
+
+### 离港起飞
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/liftoff-night.gif" width="400"> | <img src="docs/images/liftoff-day.gif" width="400"> |
+
+### 巡航，侧栏显示进度
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/cruise-night.jpg" width="400"> | <img src="docs/images/cruise-day.jpg" width="400"> |
+
+### 诗句：长仓体竖排
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/poem-night.jpg" width="400"> | <img src="docs/images/poem-day.jpg" width="400"> |
+
 ## 安装
 
 在终端里的 Claude Code 会话中输入：

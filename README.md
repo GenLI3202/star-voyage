@@ -17,6 +17,52 @@ A skin (mod) for the Claude desktop app: a ship flying toward a day you choose �
 
 The skin's own text (status, commands' answers, poems) is in Chinese.
 
+## Preview
+
+Both themes, in the same states: deep space at night, Claude's warm paper by day (the skin follows the system's light/dark mode). The pictures are drawn by the skin's own `scene()` — the function the app calls — in a mock conversation with made-up text. The voyage, harbours and squad names are placeholders. [`docs/build-previews.sh`](docs/build-previews.sh) regenerates them.
+
+### Typing: the camera closes in, the engine glows
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/typing-night.gif" width="400"> | <img src="docs/images/typing-day.gif" width="400"> |
+
+### Send: dive into the ship, then the warp
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/warp-night.gif" width="400"> | <img src="docs/images/warp-day.gif" width="400"> |
+
+### The turn ends: pull back to the chart, a line of poetry comes in
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/arrive-night.gif" width="400"> | <img src="docs/images/arrive-day.gif" width="400"> |
+
+### Harbour: the cache has gone cold
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/harbour-night.gif" width="400"> | <img src="docs/images/harbour-day.gif" width="400"> |
+
+### Lift-off from harbour
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/liftoff-night.gif" width="400"> | <img src="docs/images/liftoff-day.gif" width="400"> |
+
+### Cruise, with the side column showing progress
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/cruise-night.jpg" width="400"> | <img src="docs/images/cruise-day.jpg" width="400"> |
+
+### Poems, brushed vertically in Long Cang
+
+| 星空 · Night | 日间 · Day |
+|---|---|
+| <img src="docs/images/poem-night.jpg" width="400"> | <img src="docs/images/poem-day.jpg" width="400"> |
+
 ## Install
 
 In a Claude Code session in a terminal:
