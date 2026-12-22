@@ -119,8 +119,8 @@ const VERSE_LEFT = 46
  * the conversation moves the column, and no drawing is told: here, hard by the
  * text, the side column is the last thing a panel on the right reaches.
  */
-const TEXT_HALF = 400
-const VERSE_GAP = 24
+export const TEXT_HALF = 400
+export const VERSE_GAP = 24
 /**
  * The side column from the top: the poem, and to its right a lane for the
  * voyage line of a jump, the progress line or the harbour's greeting. All of
@@ -134,12 +134,12 @@ const GAUGE_X = SIDE + 70
 /** The lane the small words stand in, at rest and in harbour: where the voyage line runs during a jump. */
 const LANE_X = SIDE + 74
 /** How long a poem holds before it drifts off, in seconds: a moment at rest, most of a minute under way. */
-const HOLD = 9
+export const HOLD = 9
 /** How much lower each column of a poem begins than the one before it, in cells. */
 const STAGGER = 0.6
 /** How far under the poem's lowest glyph its source begins. */
 const SOURCE_GAP = 10
-const HOLD_UNDER_WAY = 52
+export const HOLD_UNDER_WAY = 52
 /** How long the streaks of a jump play before a calm scene holds them still, in seconds. */
 const JUMP_PLAYS = 6
 
@@ -172,7 +172,7 @@ function rng(seed: number): () => number {
   }
 }
 
-function esc(text: string): string {
+export function esc(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
@@ -530,7 +530,7 @@ function embers(flat: number, opacity: number, style = ''): string {
  * baseline `y`: Long Cang's outline where the poems' set has it, and the
  * system's own 行楷 where it does not.
  */
-function brushed(glyph: string, x: number, width: number, y: number, size: number): string {
+export function brushed(glyph: string, x: number, width: number, y: number, size: number): string {
   const drawn = GLYPHS[glyph]
   if (drawn === undefined) {
     return `<text class="brush" text-anchor="middle" x="${f1(x + width / 2)}" y="${f1(y)}" style="font-size:${size}px">${esc(glyph)}</text>`
@@ -556,14 +556,14 @@ function brushLine(text: string, cx: number, y: number, size: number, spacing: n
  * The style of the `index`th glyph of words that began `since` seconds ago:
  * when it comes in, when it lets go, and where the wind takes it.
  */
-function drift(r: () => number, index: number, since: number, holdFor: number): string {
+export function drift(r: () => number, index: number, since: number, holdFor: number): string {
   const inAt = index * 0.09 - since
   const outAt = holdFor + index * 0.07 - since
   return `--dx:${(40 + r() * 90) | 0}px;--dy:${(-8 - r() * 40) | 0}px;--rot:${(r() * 50 - 10) | 0}deg;animation-delay:${f1(inAt)}s,${f1(outAt)}s`
 }
 
 /** Seconds drifting words of `count` glyphs need from the first one in to the last one gone. */
-function driftSpan(count: number, holdFor: number): number {
+export function driftSpan(count: number, holdFor: number): number {
   return holdFor + count * 0.07 + 2.8
 }
 
@@ -597,7 +597,7 @@ export function columns(line: string): string[][] {
 }
 
 /** How many glyphs a poem and its source put on screen. */
-function verseCount(poem: Poem): number {
+export function verseCount(poem: Poem): number {
   return columns(poem[0]).reduce((n, col) => n + col.filter(g => g !== ' ').length, 0) + [...poem[1]].length
 }
 
@@ -740,7 +740,7 @@ function hudAxis(voyage: Voyage, now: number): string {
 
 // ---------------------------------------------------------------- squads
 
-const SQUAD_WORD: Record<SquadStatus, string> = { work: '探索中', wait: '待命', dock: '休整', need: '呼叫你' }
+export const SQUAD_WORD: Record<SquadStatus, string> = { work: '探索中', wait: '待命', dock: '休整', need: '呼叫你' }
 
 /**
  * A session's name as the drawing takes it. A title is whatever its person
@@ -899,7 +899,7 @@ text{font:11px -apple-system,"PingFang SC","Helvetica Neue",sans-serif;fill:var(
 // ---------------------------------------------------------------- the scene
 
 /** The most a surface takes of one scene, with room to spare. */
-const ROOM = 124_000
+export const ROOM = 124_000
 
 /** The whole backdrop for a view, as one SVG document. */
 export function scene(view: View, now: number, o: SceneOptions): string {
@@ -959,7 +959,7 @@ export function quietAt(view: View, poems: readonly Poem[]): number {
  * already where it ends up, so what remains is the finished picture of the
  * state, as the app's own still version is.
  */
-function becalm(svg: string): string {
+export function becalm(svg: string): string {
   return svg
     .replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '')
     .replace(/animation[\w-]*:[^;}"]*;?/g, '')

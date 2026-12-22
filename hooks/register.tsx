@@ -17,6 +17,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, ThemeSetArgs, Timer } from 'claude-code'
 
+import { LOOK_NAMES, PICTURE, anchorsOf, fuelOf, grooveOf, lookDescribe, lookNamed, lookPicture, lookQuietAt, lookScene, lookSettlesAfter, nameOf, playOf, standsBack } from './looks/index'
+import type { LookKey, LookName } from './looks/index'
 import { makeColors } from './make-colors.js'
 import { POEMS } from './poems'
 import { describe, quietAt, scene, settlesAfter, squadName } from './scene'
@@ -26,6 +28,8 @@ import type { Plan } from './voyage'
 import type { Squad, SquadStatus, View } from '../types'
 
 const SCENE = 'voyage'
+/** The pane the looks are chosen in. */
+const WARDROBE = 'voyage-looks'
 
 // By night, deep space with one warm colour: the engine. By day, the app's own
 // warm paper, which the scene draws on in ink. Both halves are given: a look
@@ -60,6 +64,29 @@ const { theme, problems } = makeColors({
     },
   },
 })
+
+/** The five colours that carry a meaning keep it in every look; the accent is the look's own. */
+const MEANINGS = { danger: '#e5484d', success: '#46a758', warning: '#f5a524', pro: '#8e7cf0' }
+const themes = new Map<LookKey, ReturnType<typeof makeColors>>()
+
+/** The colours of a look, worked out the first time they are wanted. */
+function themeOf(look: LookName): ReturnType<typeof makeColors> {
+  if (look === 'classic') return { theme, problems }
+  let made = themes.get(look)
+
+  if (made === undefined) {
+    const { light, dark } = anchorsOf(look)
+    made = makeColors({
+      label: `星空远征 ${nameOf(look)}`,
+      roles: { accent: dark.accent, ...MEANINGS },
+      light: { roles: { accent: light.accent }, gray: { anchors: light.gray } },
+      dark: { gray: { anchors: dark.gray } },
+    })
+    themes.set(look, made)
+  }
+
+  return made
+}
 
 const AT_REST: View = {
   phase: 'cruise',
@@ -186,6 +213,14 @@ const ship = {
   plan: {} as Plan,
   /** The day the skin first ran here: the voyage starts then until a start is set. */
   since: 0,
+  /** Which drawing of the voyage stands: the first one, or one of the looks. */
+  look: 'classic' as LookName,
+  /** The groove the draft cuts, for the looks: digits made from the words, never the words. */
+  groove: '',
+  /** When the camera last followed the draft. */
+  followedAt: 0,
+  /** Turns done in this conversation. */
+  done: 0,
   bag: [] as number[],
   // `/voyage` reports these, so a part that stays silent on a surface can be
   // told from one that is broken.
@@ -280,8 +315,9 @@ const ship = {
   fleetFault: '',
 }
 
-/** How close the camera stands for a draft of this many characters. */
+/** How close the camera stands for a draft of this many characters; in a look, how much fuel it has loaded. */
 function levelFor(length: number): number {
+  if (ship.look !== 'classic') return fuelOf(length)
   if (length === 0) return 0
   if (length < 12) return 1
   return length < 36 ? 2 : 3
@@ -315,7 +351,8 @@ async function applyLook($: EngineInterface): Promise<void> {
     return
   }
   const glass = ship.lab.includes('noglass') ? (false as const) : ship.glass
-  const look: ThemeSetArgs = ship.lab.includes('colors') ? { colors: theme } : { colors: theme, backdrop: { scene: SCENE, glass } }
+  const colors = themeOf(ship.look).theme
+  const look: ThemeSetArgs = ship.lab.includes('colors') ? { colors } : { colors, backdrop: { scene: SCENE, glass } }
   const set = await $.theme.set(look)
   ship.drawn = set.isDrawn ? '是' : `否（${set.reason}）`
 }
@@ -827,7 +864,7 @@ async function settle($: EngineInterface, at: number): Promise<void> {
   ship.settles += 1
   const squads = ship.fleet
   ship.fleetShown = ship.fleetKey
-  await update($, view, (was): View => ({ ...was, from: was.phase, fromLevel: was.level, at: now, poem: null, progressAt: 0, fleet: squads }))
+  await update($, view, (was): View => ({ ...was, from: was.phase, fromLevel: was.level, at: now, stoodBack: was.poem === null ? 0 : was.level > 0 ? 0.5 : 1, poem: null, progressAt: 0, fleet: squads }))
   note($, 'settle')
 }
 
@@ -842,7 +879,7 @@ async function enter($: EngineInterface, change: (was: View, now: number) => Vie
   const squads = ship.fleet
   ship.fleetShown = ship.fleetKey
   await update($, view, (was): View => {
-    made.view = { ...change(was, now), fleet: squads }
+    made.view = { ...change(was, now), fleet: squads, turns: ship.done, stoodBack: standsBack(was, now, POEMS) }
     return made.view
   })
   const shown = made.view
@@ -853,7 +890,7 @@ async function enter($: EngineInterface, change: (was: View, now: number) => Vie
   ship.phase = shown.phase
   ship.level = shown.level
   ship.viewAt = shown.at
-  const after = settlesAfter(shown, POEMS)
+  const after = ship.look === 'classic' ? settlesAfter(shown, POEMS) : lookSettlesAfter(shown, POEMS)
 
   if (after > 0) {
     const at = shown.at
@@ -990,6 +1027,8 @@ async function loadSettings($: EngineInterface): Promise<void> {
   if (Number.isFinite(side) && side >= SIDE_LEAST && side <= SIDE_MOST) {
     ship.side = side
   }
+  const look = await $.store.get('look')
+  ship.look = (typeof look === 'string' ? lookNamed(look) : undefined) ?? 'classic'
   ship.hasFleet = (await $.store.get('fleet')) !== false
   const warm = Number(await $.store.get('warmMinutes'))
 
@@ -1068,10 +1107,10 @@ async function followSettings($: EngineInterface): Promise<void> {
     if (!Number.isFinite(rev) || rev === 0 || rev === ship.rev) {
       return
     }
-    const was = { isOn: ship.isOn, glass: JSON.stringify(ship.glass), hasFleet: ship.hasFleet, lab: ship.lab.join() }
+    const was = { isOn: ship.isOn, glass: JSON.stringify(ship.glass), hasFleet: ship.hasFleet, lab: ship.lab.join(), look: ship.look }
     await loadSettings($)
 
-    if (was.isOn !== ship.isOn || was.glass !== JSON.stringify(ship.glass) || was.lab !== ship.lab.join()) {
+    if (was.isOn !== ship.isOn || was.glass !== JSON.stringify(ship.glass) || was.lab !== ship.lab.join() || was.look !== ship.look) {
       await applyLook($)
     }
     if (was.hasFleet && !ship.hasFleet) {
@@ -1136,6 +1175,9 @@ async function follow($: EngineInterface, length: number): Promise<void> {
     return
   }
   ship.lastActive = await $.clock.now()
+  ship.followedAt = ship.lastActive
+  // In a look a poem that is up keeps its time while the person types.
+  const keeps = (was: View): Pick<View, 'poem'> => ({ poem: ship.look !== 'classic' && was.phase === 'cruise' ? was.poem : null })
   // Each time the chart comes back, the progress line shows for a moment.
   await enter($, (was, now) => ({
     ...was,
@@ -1144,7 +1186,8 @@ async function follow($: EngineInterface, length: number): Promise<void> {
     from: was.phase === 'work' ? 'cruise' : was.phase,
     fromLevel: was.level,
     at: now,
-    poem: null,
+    ...keeps(was),
+    groove: ship.groove,
     progressAt: was.phase === 'dock' ? now : 0,
   }))
   ship.follows += 1
@@ -1157,9 +1200,13 @@ async function follow($: EngineInterface, length: number): Promise<void> {
  * of typing without a pause. So a burst of keys costs the backdrop one new
  * drawing, and none of them waits on it.
  */
-function noteDraft($: EngineInterface, length: number): void {
+function noteDraft($: EngineInterface, length: number, text: () => string): void {
   ship.draft = length
   ship.keys += 1
+
+  if (ship.look !== 'classic' && ship.phase !== 'work') {
+    void load($, length, text).catch(() => undefined)
+  }
 
   if (ship.draftWatch !== undefined || ship.phase === 'work') {
     return
@@ -1179,6 +1226,59 @@ function noteDraft($: EngineInterface, length: number): void {
   })
 }
 
+/**
+ * In a look the fuel shows as soon as it is loaded: a draft that has grown
+ * into the next load is drawn at once, unless the last load is still coming
+ * in, when the pause after the typing takes it. Five drawings a draft at most.
+ */
+async function load($: EngineInterface, length: number, text: () => string): Promise<void> {
+  if (levelFor(length) === ship.level && ship.phase === 'cruise') {
+    return
+  }
+  ship.groove = grooveOf(text())
+  const now = await $.clock.now()
+
+  if (now - ship.followedAt >= 900 && ship.phase !== 'work') {
+    await follow($, length)
+  }
+}
+
+/** The looks by name, with the one that stands marked. */
+function lookList(): string {
+  return LOOK_NAMES.map(look => `${ship.look === look ? '●' : '○'} ${nameOf(look)}${look === 'classic' ? '（原版）' : ''}　${playOf(look)}`).join('\n')
+}
+
+/** Puts a look on, here and in every other conversation. */
+async function wear($: EngineInterface, look: LookName): Promise<string> {
+  ship.look = look
+  ship.level = ship.phase === 'cruise' ? Math.min(ship.level, levelFor(ship.draft)) : ship.level
+  await keep($, 'look', look)
+  await applyLook($)
+  await redraw($)
+  $.ui.invalidate('ui.render')
+
+  return `换上了「${nameOf(look)}」：${playOf(look)}。其他对话十秒内跟上。`
+}
+
+/** The small pictures, drawn once: they do not change while the skin is loaded. */
+const pictures = new Map<LookName, string>()
+function pictureOf(look: LookName): string {
+  let picture = pictures.get(look)
+
+  if (picture === undefined) {
+    // The star chart as it is drawn, its sun and its course, on a page of its own.
+    picture =
+      look === 'classic'
+        ? scene({ ...AT_REST }, ship.lastActive || 1, { voyage: voyageOf(ship.plan, ship.since || 1), poems: [], motion: 'still', lab: ['flat', 'nosquads'] })
+            .replace(/^<svg [^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" width="${PICTURE.width}" height="${PICTURE.height}" viewBox="380 330 920 518" preserveAspectRatio="xMidYMid slice">`)
+            .replace('</defs>', '</defs><rect class="veil" x="-3000" y="-3000" width="8000" height="8000"/>')
+        : lookPicture(look)
+    pictures.set(look, picture)
+  }
+
+  return picture
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const unpainted = problems.find(line => line.startsWith("Desktop won't paint"))
@@ -1194,7 +1294,9 @@ export const register: Register = on => {
     await gather($)
     // A conversation nothing has been asked of yet lies in harbour, ready to
     // leave; one picked up again is out on the chart, where it was.
-    const isFresh = (await promptsSoFar($)) === 0
+    const prompts = await promptsSoFar($)
+    const isFresh = prompts === 0
+    ship.done = Math.max(ship.done, prompts)
     // So does one picked up after its cache went cold: it has been lying
     // there all along.
     const isCold = ship.idleMs >= ship.coolMs
@@ -1211,7 +1313,7 @@ export const register: Register = on => {
 
     await $.command.register({
       name: 'voyage',
-      description: '星空远征：看状态，或 from <日期> / to <日期> [名字] / port <日期> <名字> | clear / dock / poem / side <偏移> / fleet on|off / warm <分钟> / motion low|full|calm|still / glass off|<模糊> <遮罩> / veil <深浅> / ground <像素> / on / off / cool <分钟> / sound on|off',
+      description: '星空远征：看状态，或 look 看图换皮肤 / <皮肤名> 直接换 / from <日期> / to <日期> [名字] / port <日期> <名字> | clear / dock / poem / side <偏移> / fleet on|off / warm <分钟> / motion low|full|calm|still / glass off|<模糊> <遮罩> / veil <深浅> / ground <像素> / on / off / cool <分钟> / sound on|off',
     })
     $.clock.every(MUSTER_MS, () => {
       void tick($).catch(() => undefined)
@@ -1223,13 +1325,13 @@ export const register: Register = on => {
   // Not awaited: the editor's answer goes straight back to it, and the camera
   // hears of the key on the side.
   on('prompt.edit', ($, e, next) => {
-    noteDraft($, e.text.length - (e.end - e.start) + e.inputText.length)
+    noteDraft($, e.text.length - (e.end - e.start) + e.inputText.length, () => e.text.slice(0, e.start) + e.inputText + e.text.slice(e.end))
 
     return next(e)
   })
 
   on('prompt.change', ($, e, next) => {
-    noteDraft($, e.text.length)
+    noteDraft($, e.text.length, () => e.text)
 
     return next(e)
   })
@@ -1246,6 +1348,8 @@ export const register: Register = on => {
     ship.needs.clear()
     ship.draftWatch?.cancel()
     ship.draftWatch = undefined
+    // What was loaded goes with the jump. A message sent before its fuel was drawn is weighed now.
+    const loaded = Math.max(1, fuelOf(ship.draft), ship.look === 'classic' ? 0 : ship.level)
     ship.draft = 0
     ship.phase = 'work'
     ship.lastActive = await $.clock.now()
@@ -1262,6 +1366,8 @@ export const register: Register = on => {
       level: 0,
       from: was.phase,
       fromLevel: was.phase === 'cruise' ? was.level : 0,
+      load: loaded,
+      groove: ship.groove,
       at: now,
       poem: null,
       progressAt: 0,
@@ -1286,6 +1392,7 @@ export const register: Register = on => {
     ship.isUnderWay = false
     stopVerse()
     ship.lastActive = await $.clock.now()
+    ship.done += 1
     ship.hasFailed = e.reason === 'error' || e.reason === 'refusal'
     ship.needs.clear()
     // Read the fleet now, so the arrival is drawn with it and not again for it.
@@ -1434,7 +1541,9 @@ export const register: Register = on => {
     // The app's slab behind the message box is there only with the glass off,
     // and so is the ground that hides it.
     const ground = isBare ? ship.ground : 0
-    const source = scene(shown, drawnAt, { voyage: voyageOf(ship.plan, ship.since || drawnAt), poems: POEMS, motion, mark, side: ship.side, veil, ground, lab: ship.lab })
+    const options = { voyage: voyageOf(ship.plan, ship.since || drawnAt), poems: POEMS, motion, mark, side: ship.side, veil, ground, lab: ship.lab }
+    const look = ship.look
+    const source = look === 'classic' ? scene(shown, drawnAt, options) : lookScene(look, shown, drawnAt, options)
 
     // A calm scene drawn while something is still playing is drawn once more,
     // still, at the moment it has played out. Only a drawing books this, so a
@@ -1442,7 +1551,7 @@ export const register: Register = on => {
     // When a redraw is already booked to clear the view's words away, that
     // one is the still one.
     if (motion === 'calm' && ship.settle === undefined) {
-      const quiet = quietAt(shown, POEMS)
+      const quiet = look === 'classic' ? quietAt(shown, POEMS) : lookQuietAt(shown, POEMS)
 
       if (quiet > drawnAt) {
         ship.calm?.cancel()
@@ -1458,7 +1567,70 @@ export const register: Register = on => {
 
     // One Svg and nothing around it: the app lets a backdrop move only when it
     // is a single drawing.
-    return <Svg source={source} alt={describe(shown)} isInteractive />
+    return <Svg source={source} alt={look === 'classic' ? describe(shown) : lookDescribe(look, shown)} isInteractive />
+  })
+
+  on('ui.render', { component: 'Pane', requestId: WARDROBE }, ($, e) => {
+    const card = (look: LookName): { isOn: boolean; name: string; label: string } => ({ isOn: ship.look === look, name: nameOf(look), label: `${nameOf(look)}，${playOf(look)}${ship.look === look ? '，正在用' : ''}` })
+
+    if (e.surface !== 'desktop') {
+      const { Box, Button, Text } = $.ui.resolve(e)
+
+      return (
+        <Box flexDirection="column">
+          {LOOK_NAMES.map(look => (
+            <Box gap={1}>
+              <Button key={look} label={card(look).name} onPress={() => wear($, look)} />
+              <Text dimColor>{card(look).isOn ? '正在用' : playOf(look)}</Text>
+            </Box>
+          ))}
+        </Box>
+      )
+    }
+    const { Box, Button, Svg, Text } = $.ui.resolve(e)
+    const words = (look: LookName) => (
+      <Box flexDirection="column" paddingX={1}>
+        <Box gap={1}>
+          <Text bold>{nameOf(look)}</Text>
+          <Text dimColor>{card(look).isOn ? '正在用' : look === 'classic' ? '原版' : ''}</Text>
+        </Box>
+        <Text dimColor>{playOf(look)}</Text>
+      </Box>
+    )
+    const frame = (look: LookName): 'claude' | 'promptBorder' => (card(look).isOn ? 'claude' : 'promptBorder')
+
+    try {
+      // The whole card is the button, picture and all.
+      return (
+        <Box flexDirection="row" flexWrap="wrap" gap={1}>
+          {LOOK_NAMES.map(look => (
+            <Box width="48%" minWidth={24}>
+              <Button key={look} plain label={card(look).label} onPress={() => wear($, look)}>
+                <Box flexDirection="column" borderStyle="round" borderColor={frame(look)}>
+                  <Svg source={pictureOf(look)} alt={nameOf(look)} />
+                  {words(look)}
+                </Box>
+              </Button>
+            </Box>
+          ))}
+        </Box>
+      )
+    } catch {
+      // An engine from before a button could hold a picture: the button stands under it.
+      return (
+        <Box flexDirection="row" flexWrap="wrap" gap={1}>
+          {LOOK_NAMES.map(look => (
+            <Box width="48%" minWidth={24} flexDirection="column" borderStyle="round" borderColor={frame(look)}>
+              <Svg source={pictureOf(look)} alt={nameOf(look)} />
+              {words(look)}
+              <Box paddingX={1}>
+                <Button key={look} label={card(look).isOn ? '正在用' : '换上'} onPress={() => wear($, look)} />
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      )
+    }
   })
 
   on('command.run', { command: 'voyage' }, async ($, e) => {
@@ -1661,6 +1833,20 @@ export const register: Register = on => {
       return { text: flags === '' ? '实验开关：全部关闭。' : `实验开关：${ship.lab.join()}。用 /voyage lab off 关闭。` }
     }
 
+    if (word === 'look' || word === '外观' || word === '换肤' || word === '皮肤') {
+      const said = e.args.trim().split(/\s+/).slice(1).join(' ')
+
+      if (said !== '') {
+        const look = lookNamed(said, ship.look)
+
+        return { text: look === undefined ? `没找到「${said.slice(0, 20)}」。有这六款：\n${lookList()}` : await wear($, look) }
+      }
+      // Chosen by eye: six small pictures, and a press puts one on.
+      const { isPlaced } = await $.ui.open({ id: WARDROBE, title: '选一款皮肤' })
+
+      return { text: isPlaced ? '点一张图就换上。记得名字也可以直接写，比如 /voyage 江月。' : `${lookList()}\n写名字就能换，比如 /voyage 江月；/voyage 下一款 挨个看。` }
+    }
+
     if (word === 'motion') {
       if (value !== 'low' && value !== 'full' && value !== 'still' && value !== 'calm') {
         return { text: '用法：/voyage motion low（每秒重画几次）、full（顺滑，每秒六十次）、calm（有事才动：穿梭开头、抵达、诗句出现和散去时动，其余时间静止）或 still（完全不动）' }
@@ -1686,6 +1872,12 @@ export const register: Register = on => {
 
       return { text: ship.hasSound ? '音效：开。' : '音效：关。' }
     }
+    // A look's own name is enough, with nothing before it.
+    const named = lookNamed(e.args, ship.look)
+
+    if (named !== undefined) {
+      return { text: await wear($, named) }
+    }
     const now = await $.clock.now()
     const standing = await read($, view)
     const phase = { cruise: '巡航', work: '穿梭', dock: '入港' }[standing.phase]
@@ -1697,6 +1889,7 @@ export const register: Register = on => {
         `背景被请求绘制 ${ship.asks} 次，最近一次：${ship.lastAsk}`,
         `本次加载以来：背景重绘 ${ship.draws} 次，听到打字 ${ship.keys} 次，回合 ${ship.turns} 次`,
         `镜头跟随 ${ship.follows} 次，清场 ${ship.settles} 次，入港 ${ship.docks} 次，穿梭途中换诗 ${ship.verses} 次`,
+        `皮肤：${nameOf(ship.look)}（/voyage look 看图换）`,
         `动效：${{ full: '顺滑', low: '省电', calm: '有事才动', still: '静止（不播动画）' }[ship.motion]}${ship.lab.length > 0 ? `（实验开关：${ship.lab.join()}）` : ''}；毛玻璃：${ship.glass === false ? `关（画面自带遮罩 ${ship.veil}，底部留地面 ${ship.ground} 像素）` : `模糊 ${ship.glass.blur}，遮罩 ${ship.glass.opacity}`}；音效${ship.hasSound ? '开' : '关'}`,
         `闲置 ${Math.round(ship.coolMs / 60_000)} 分钟入港，已闲置 ${Math.round((now - ship.lastActive) / 60_000)} 分钟`,
         ship.hasFleet
@@ -1706,7 +1899,7 @@ export const register: Register = on => {
         `侧栏偏移：${ship.side}`,
         `重开这个对话时引擎的说法：${ship.pickedUp}`,
         voyageWords(),
-        '子命令：from <YYYY-MM-DD>、to <YYYY-MM-DD> [终点名]、port <YYYY-MM-DD> <港湾名>、port remove <港湾名>、port clear、dock、poem、side <偏移>、fleet on|off、warm <分钟>、motion low|full|calm|still、glass off|<模糊> <遮罩>、veil <深浅>、ground <像素>、on / off、cool <分钟>、sound on|off、mark on|off',
+        '子命令：look（看图换皮肤）、<皮肤名>（星图、蓝星、唱片、石刻、银河、江月）、from <YYYY-MM-DD>、to <YYYY-MM-DD> [终点名]、port <YYYY-MM-DD> <港湾名>、port remove <港湾名>、port clear、dock、poem、side <偏移>、fleet on|off、warm <分钟>、motion low|full|calm|still、glass off|<模糊> <遮罩>、veil <深浅>、ground <像素>、on / off、cool <分钟>、sound on|off、mark on|off',
       ].join('\n'),
     }
   })

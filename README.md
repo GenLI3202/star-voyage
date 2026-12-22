@@ -63,6 +63,30 @@ Both themes, in the same states: deep space at night, Claude's warm paper by day
 |---|---|
 | <img src="docs/images/poem-night.jpg" width="400"> | <img src="docs/images/poem-day.jpg" width="400"> |
 
+## Six skins
+
+```text
+/voyage look        six small pictures: press one to put it on
+/voyage moon        or write its name; part of a name will do
+/voyage next        one after another
+```
+
+Each is called by what is seen in it:
+
+| Name | Also | The picture | As you type | On send | Each turn leaves |
+|---|---|---|---|---|---|
+| 星图 (default) | `chart` | orbits, constellations and a course | the camera closes on the ship, the engine glows | a dive into the ship, then warp | |
+| 蓝星 | `neptune` | a great ice-blue planet | five segments of burn light along the orbit | a slingshot round the planet | the line of a flyby |
+| 唱片 | `record` | the golden record the Voyagers carry | your words are cut into the rim as a waveform | the needle drops and the groove goes round | a ring of sound |
+| 石刻 | `stone` | a star map cut in stone, after the Song dynasty's | the five palaces of the old Chinese sky light in turn | the stars draw out into trails | a guest star |
+| 银河 | `galaxy` | the Milky Way stood on end | starlight gathers to one point | it catches, and light runs down the river | a bright star |
+| 江月 | `moon` | the moon over a river, and a junk | her sail goes up, panel by panel | ten thousand hills sweep past | a river lantern |
+
+Every open conversation follows within ten seconds.
+
+What moves on send slows by itself and is still within ten seconds: a picture, easy to work beside and cheap to show. `/voyage motion low` keeps it moving slowly instead.
+The groove keeps only a row of heights worked out from your words, never the words.
+
 ## Install
 
 In a Claude Code session in a terminal:

@@ -4,6 +4,9 @@ import type { TestBody } from 'claude-code/testing'
 
 import { POEMS } from '../hooks/poems'
 import { columns, quietAt, scene, squadName } from '../hooks/scene'
+import { LOOKS, LOOK_NAMES, anchorsOf, fuelOf, grooveOf, lookNamed, lookPicture, lookQuietAt, lookScene, lookSettlesAfter, nameOf } from '../hooks/looks/index'
+import type { LookKey } from '../hooks/looks/index'
+import { makeColors } from '../hooks/make-colors.js'
 import { voyageOf } from '../hooks/voyage'
 
 const VOYAGE = voyageOf({ from: '2025-09-01', to: '2027-06-30', dest: '抵达', ports: [{ date: '2026-03-01', name: '中途' }, { date: '2027-03-01', name: '远港' }] }, 0)
@@ -1256,4 +1259,247 @@ test('under way a calm jump plays for a few seconds and then holds still', () =>
 test('a saying is broken at its colon and its quotes, which no column begins with', () => {
   expect(columns('有两样东西令我敬畏：头顶的星空，心中的道德律').map(col => col.join(''))).toEqual(['有两样东西令我敬畏', '头顶的星空', '心中的道德律'])
   for (const [line] of POEMS) for (const col of columns(line)) expect(col.join(''), line).not.toMatch(/[：“”‘’—]/)
+})
+
+// ---------------------------------------------------------------- the looks
+
+const LOOK_KEYS = Object.keys(LOOKS) as LookKey[]
+const FUELLED: View = { ...REST, turns: 5, load: 4, groove: grooveOf('把图 3-4 的坐标轴也统一成对数刻度') }
+const LOOK_STATES: Record<string, View> = {
+  rest: { ...FUELLED, at: NOW - 60_000 },
+  'first load': { ...FUELLED, level: 1 },
+  'last load': { ...FUELLED, level: 5, fromLevel: 4 },
+  'typing under a poem': { ...FUELLED, level: 2, fromLevel: 1, poem: 0, poemAt: NOW - 4000, stoodBack: 1 },
+  jump: { ...FUELLED, phase: 'work' },
+  'jump out of harbour': { ...FUELLED, phase: 'work', from: 'dock' },
+  'under way with a poem': { ...FUELLED, phase: 'work', from: 'work', at: NOW - 60_000, poem: 0, poemAt: NOW - 5000 },
+  arrival: { ...FUELLED, from: 'work', poem: 0, poemAt: NOW },
+  'the poem gone': { ...FUELLED, stoodBack: 1 },
+  'out of harbour': { ...FUELLED, from: 'dock', level: 1 },
+  'into harbour': { ...FUELLED, phase: 'dock', poem: 0, poemAt: NOW },
+  harbour: { ...FUELLED, phase: 'dock', from: 'dock', at: NOW - 60_000 },
+}
+const moves = (svg: string): boolean => /animation|keyframes/.test(svg)
+const hashOf = (text: string): string => {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  return (hash >>> 0).toString(16)
+}
+
+test('the first drawing is what it was before there were looks, to the letter', () => {
+  const rest: View = { ...REST, fleet: [{ name: '数据清洗', status: 'work' }, { name: '周报', status: 'need' }] }
+  const states: Record<string, View> = {
+    cruise: { ...rest, at: NOW - 60_000 },
+    closing: { ...rest, level: 2, fromLevel: 1 },
+    jump: { ...rest, phase: 'work', fromLevel: 3 },
+    leaving: { ...rest, phase: 'work', from: 'dock' },
+    work: { ...rest, phase: 'work', from: 'work', at: NOW - 60_000, poem: 0, poemAt: NOW - 5000 },
+    arrival: { ...rest, from: 'work', poem: 0, poemAt: NOW, progressAt: NOW },
+    docking: { ...rest, phase: 'dock', poem: 0, poemAt: NOW },
+    dock: { ...rest, phase: 'dock', from: 'dock', at: NOW - 60_000 },
+  }
+  // Drawn by 0.6.6. A change to the star chart is made on purpose and changes these with it.
+  const before: Record<string, string> = { cruise: '1b710dea', closing: '41aa24a', jump: '4b3c6224', leaving: 'eaea16e7', work: 'a023477d', arrival: '73a810c9', docking: 'd4e2f29e', dock: '2b302b7b' }
+  for (const [name, view] of Object.entries(states)) {
+    expect(hashOf(scene(view, NOW, { voyage: VOYAGE, poems: POEMS, motion: 'calm', veil: 0.2, ground: 300 })), name).toBe(before[name])
+  }
+})
+
+for (const key of LOOK_KEYS) {
+  test(`${LOOKS[key].name}: every state is a drawing the app lets move, fits, and comes to rest`, () => {
+    for (const [name, state] of Object.entries(LOOK_STATES)) {
+      const where = `${key}, ${name}`
+      for (const motion of ['calm', 'low', 'still'] as const) {
+        const svg = lookScene(key, state, NOW, { ...BARE, ground: 300, motion })
+        expect(refusals(svg), where).toEqual([])
+        expect(svg.length, where).toBeLessThan(124_000)
+        expect(svg, where).not.toMatch(/NaN|undefined|\[object/)
+        if (motion === 'still') expect(moves(svg), where).toBe(false)
+        // Both modes are in the one drawing: every name it uses is given twice.
+        const [night = '', day = ''] = svg.split('@media (prefers-color-scheme:light)')
+        for (const [, used = ''] of svg.matchAll(/var\((--[\w-]+)\)/g)) {
+          if (/^--(?:dx|dy|rot)$/.test(used)) continue
+          expect(night.includes(`${used}:`), `${where} night ${used}`).toBe(true)
+          expect(day.slice(0, day.indexOf('}}')).includes(`${used}:`), `${where} day ${used}`).toBe(true)
+        }
+        for (const [, id = ''] of svg.matchAll(/(?:url\(|href=")#([\w-]+)/g)) expect(svg.includes(`id="${id}"`), `${where} #${id}`).toBe(true)
+      }
+      // Calm: it plays, and from the moment it has played out it is a picture.
+      const ends = lookQuietAt(state, POEMS)
+      expect(moves(lookScene(key, state, ends, { ...BARE, ground: 300, motion: 'calm' })), where).toBe(false)
+    }
+    const jump = LOOK_STATES.jump as View
+    expect(moves(lookScene(key, jump, NOW + 500, { ...BARE, motion: 'calm' })), 'a jump plays').toBe(true)
+    expect(lookQuietAt(jump, POEMS) - NOW, 'and is over soon').toBeLessThan(11_000)
+  })
+
+  test(`${LOOKS[key].name}: every poem has room, with who wrote it and where`, () => {
+    for (const poem of EVERY_POEM) {
+      const svg = lookScene(key, { ...(LOOK_STATES.arrival as View), poem }, NOW, { ...BARE, ground: 300, motion: 'calm' })
+      expect(svg.length, `poem ${poem}`).toBeLessThan(124_000)
+      expect(svg, `keeps poem ${poem}`).toContain('class="gl"')
+      const by = [...(POEMS[poem]?.[1] ?? '')].filter(glyph => /\p{L}/u.test(glyph))
+      const shown = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(([, text = '']) => text).join('')
+      for (const glyph of by) expect(shown.includes(glyph), `${POEMS[poem]?.[1]} ${glyph}`).toBe(true)
+    }
+  })
+
+  test(`${LOOKS[key].name}: its colours are ones the app will paint, by night and by day`, () => {
+    const { light, dark } = anchorsOf(key)
+    const { problems } = makeColors({ label: key, roles: { accent: dark.accent, danger: '#e5484d', success: '#46a758', warning: '#f5a524', pro: '#8e7cf0' }, light: { roles: { accent: light.accent }, gray: { anchors: light.gray } }, dark: { gray: { anchors: dark.gray } } })
+    expect(problems.filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
+    // The app lays its own slab in this colour behind the message box: the scene ends in the same one.
+    expect(dark.gray['surface-1']).toBe(LOOKS[key].night.bg)
+    expect(light.gray['surface-1']).toBe(LOOKS[key].day.bg)
+  })
+}
+
+test('a jump stays light: a few dozen things move, not a hundred', () => {
+  for (const key of LOOK_KEYS) {
+    const svg = lookScene(key, LOOK_STATES.jump as View, NOW, { ...BARE, ground: 300, motion: 'calm' })
+    expect((svg.match(/animation:/g) ?? []).length, key).toBeLessThan(65)
+  }
+})
+
+test('a look is called by what is seen in it, by any part of that which is its alone, or by what it was called before', () => {
+  expect(LOOK_NAMES.map(nameOf)).toEqual(['星图', '蓝星', '唱片', '石刻', '银河', '江月'])
+  const named = (words: string): (string | undefined)[] => words.split(' ').map(word => lookNamed(word))
+  expect(named('江月 月 帆船 大江 moon sail D3')).toEqual(Array.from({ length: 7 }, () => 'moonriver'))
+  expect(named('唱片 唱 黄金唱片 record vinyl b1')).toEqual(Array.from({ length: 6 }, () => 'record'))
+  expect(named('原版 星图 图 默认 chart')).toEqual(Array.from({ length: 5 }, () => 'classic'))
+  // 星 is in two names, and so in none; what is no name at all is not guessed at.
+  expect(named('星 on of 不存在')).toEqual([undefined, undefined, undefined, undefined])
+  // One after another, and round again.
+  expect(LOOK_NAMES.map(look => lookNamed('下一款', look))).toEqual(['neptune', 'record', 'stone', 'galaxy', 'moonriver', 'classic'])
+})
+
+test('no word the command already takes puts a look on', () => {
+  for (const word of ['on', 'off', 'dock', 'poem', 'side', 'fleet', 'warm', 'cool', 'motion', 'glass', 'veil', 'ground', 'sound', 'mark', 'lab', 'from', 'to', 'port', 'look', 'still', 'calm', 'low']) expect(lookNamed(word), word).toBe(undefined)
+})
+
+test('each look has a small still picture to be chosen by', () => {
+  for (const key of LOOK_KEYS) {
+    const picture = lookPicture(key)
+    expect(refusals(picture), key).toEqual([])
+    expect(moves(picture), key).toBe(false)
+    expect(picture.length, key).toBeLessThan(48_000)
+    expect(picture, key).not.toMatch(/NaN|undefined/)
+  }
+})
+
+test('fuel and groove follow the draft', () => {
+  expect([0, 1, 6, 14, 26, 42, 900].map(fuelOf)).toEqual([0, 1, 2, 3, 4, 5, 5])
+  // The same words cut the same groove; digits alone are kept, and no more than the groove is long.
+  expect(grooveOf('把图统一')).toBe(grooveOf('把图统一'))
+  expect(grooveOf('把图统一')).not.toBe(grooveOf('把表统一'))
+  expect(grooveOf('很长的一句话'.repeat(40))).toMatch(/^\d{126}$/)
+  expect(lookSettlesAfter(LOOK_STATES.jump as View, POEMS)).toBe(0)
+})
+
+test('the first drawing stands until a look is asked for; one is kept for every conversation, and it can be had back', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const kept = new Map<string, unknown>([['edition', 2]])
+  const painted: string[] = []
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  on('ui.open', () => ({ value: { isPlaced: false, reason: 'no room' } }))
+  on('theme.set', (_, e) => {
+    painted.push(JSON.stringify(e.colors ?? {}))
+
+    return { value: { isDrawn: true, requestId: 'look' } }
+  })
+  on('command.register', () => ({ value: { command: 'voyage' } }))
+  on('audio.play', () => ({ value: undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.turns', () => ({ value: 3 }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('prompt.edit', (_, e) => ({ text: e.text.slice(0, e.start) + e.inputText + e.text.slice(e.end), cursor: e.start + e.inputText.length }))
+  const run = async (args: string): Promise<string> => (await $.command.run({ command: 'voyage', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })).text ?? ''
+  const prompt = $.prompt as unknown as { edit: (e: PromptEditInput) => Promise<unknown> }
+  const type = (inputText: string, text = ''): Promise<unknown> => prompt.edit({ origin: { kind: 'composer' }, text, cursor: text.length, start: text.length, end: text.length, inputText })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(BACKDROP)
+  const source = async (): Promise<string> => String((await ui.find({ type: 'Svg' }))?.props.source)
+  expect(await source()).toContain('class="route"')
+  // With nowhere to show pictures, the names are listed.
+  expect(await run('look')).toContain('● 星图（原版）')
+
+  // The name alone is enough.
+  expect(await run('江月')).toContain('换上了「江月」')
+  expect(kept.get('look')).toBe('moonriver')
+  expect(await source()).toContain('id="sail"')
+  expect(new Set(painted).size).toBe(2)
+
+  // Typing hoists the sail at once, not after a pause.
+  await clock.advance(1500)
+  await type('把图三的坐标轴统一')
+  await clock.advance(50)
+  expect(await source()).toMatch(/translateY\(9px\) scaleY\(\.08\)/)
+  expect(JSON.stringify([...kept.values()])).not.toContain('坐标轴')
+
+  // Sent, she sails; done, there is a poem, and typing on does not send it off.
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  expect(await source()).toContain('id="n1"')
+  await clock.advance(1000)
+  await $.turn.complete({ answer: 'done', durationMs: 900, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(await source()).toContain('class="gl"')
+  await clock.advance(4000)
+  await type('再')
+  await clock.advance(1200)
+  expect(await source()).toContain('class="gl"')
+  await clock.advance(30_000)
+  expect(await source()).not.toContain('class="gl"')
+
+  expect(await run('look 不存在')).toContain('没找到')
+  expect(kept.get('look')).toBe('moonriver')
+  await run('look 原版')
+  expect(await source()).toContain('class="route"')
+  expect(await source()).not.toContain('id="sail"')
+  await ui.unmount()
+})
+
+test('the looks are chosen from six pictures: the one that stands is marked, and a press puts another on', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const kept = new Map<string, unknown>([['edition', 2]])
+  const opened: string[] = []
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  on('ui.open', (_, e) => {
+    opened.push(e.id)
+
+    return { value: { isPlaced: true } }
+  })
+  on('theme.set', () => ({ value: { isDrawn: true, requestId: 'look' } }))
+  on('command.register', () => ({ value: { command: 'voyage' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const { text = '' } = await $.command.run({ command: 'voyage', args: '换肤', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  expect(text).toContain('点一张图')
+  expect(opened).toEqual(['voyage-looks'])
+
+  const pane = { plugin: 'star-voyage', component: 'Pane', requestId: 'voyage-looks', props: { title: '选一款皮肤', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as const
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...pane, surface })
+    for (const look of LOOK_NAMES) expect((await ui.find({ type: 'Button', key: look }))?.type, `${surface} ${look}`).toBe('Button')
+    expect((await ui.findAll({ type: 'Svg' })).length, surface).toBe(surface === 'desktop' ? 6 : 0)
+    await ui.unmount()
+  }
+
+  const ui = await $.ui.mount({ ...pane, surface: 'desktop' })
+  expect((await ui.findAll({ type: 'Text', text: '正在用' })).length).toBe(1)
+  await ui.press({ key: 'stone' })
+  expect(kept.get('look')).toBe('stone')
+  await ui.press({ key: 'classic' })
+  expect(kept.get('look')).toBe('classic')
+  await ui.unmount()
 })
