@@ -1503,3 +1503,14 @@ test('the looks are chosen from six pictures: the one that stands is marked, and
   expect(kept.get('look')).toBe('classic')
   await ui.unmount()
 })
+
+test('the words beside the text take the width the window leaves them, and are never set past its edge', () => {
+  for (const key of LOOK_KEYS) {
+    const svg = lookScene(key, LOOK_STATES.arrival as View, NOW, { ...BARE, ground: 300, motion: 'calm' })
+    expect(svg, key).toMatch(/translateX\(clamp\(372px, 34% - 4px, 424px\)\)"><svg width="16%" height="100%" viewBox="0 0 250 900"/)
+    // The squads keep to the margin on the other side in the same way.
+    expect(svg, key).toMatch(/translateX\(max\(0px, 17% - 200px\)\)"><svg width="16%" height="100%" viewBox="-104 0 208 900"/)
+    // No svg is placed by a style: the browser lets that drop, and the words land on the text.
+    expect(svg, key).not.toMatch(/<svg [^>]*style="[^"]*(?:[;"]x|width):/)
+  }
+})

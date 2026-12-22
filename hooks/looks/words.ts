@@ -150,14 +150,20 @@ function course(ctx: Ctx, look: Look, voyage: Voyage, now: number, hasPoem: bool
   return `${patch(AXIS - 26, head, 44, foot - head, 0.7)}${out}<text class="hi" x="${AXIS + 34}" y="${head - 18}" text-anchor="end" style="font-size:13px">${daysLeft} 天</text>`
 }
 
-/** Right of the conversation: the poem, or the harbour's greeting, and the voyage. */
-export function aside(ctx: Ctx, look: Look, view: View, now: number, voyage: Voyage, poems: readonly Poem[]): string {
+/**
+ * Right of the conversation: the poem, or the harbour's greeting, and the
+ * voyage. A voyage that is a line hangs with the poem; one that is a count
+ * stands `low`, under the scene's subject, and is placed by itself.
+ */
+export function aside(ctx: Ctx, look: Look, view: View, now: number, voyage: Voyage, poems: readonly Poem[]): { high: string; low: string } {
   const up = poemUp(view, now, poems)
   const seed = view.poemAt | 0
   let words = ''
   if (up !== undefined) words = look.parts.verse === 'columns' ? scroll(ctx, up.poem, up.since, up.hold, seed) : caption(up.poem, up.since, up.hold, seed)
   else if (view.phase === 'dock') words = `${patch(0, TOP, 150, 60, 0.8)}<text class="song" y="146" style="font-size:19px">入港歇歇脚，</text><text class="song" y="181" style="font-size:19px">漫看这片星河。</text>`
-  return course(ctx, look, voyage, now, words !== '') + words
+  const voyaged = course(ctx, look, voyage, now, words !== '')
+  const isLow = look.parts.course === 'count' || look.parts.course === 'line'
+  return { high: isLow ? words : voyaged + words, low: isLow ? voyaged : '' }
 }
 
 /** Left of the conversation: the other sessions. `x` runs from -98 to 98. */

@@ -98,6 +98,18 @@ function dusk(strength: number): string {
   return linear('gDusk', stops.map(([x, o]) => [at(x), 'var(--bg)', o * strength] as const), 'x1="0" y1="0" x2="1" y2="0"')
 }
 
+/**
+ * The strips on either side of the text are `STRIP` of the window wide at most,
+ * and drawn smaller sooner than cut off: that is what a window 1110 pixels
+ * wide, a laptop's, leaves beside the conversation. The words stand a gap out
+ * from the text where there is room, and move in to its edge where there is
+ * not; the squads keep to the middle of their margin, and never past the
+ * window's edge. An svg takes no sum for its place, so the group round it does.
+ */
+const STRIP = '16%'
+const WORDS_AT = `clamp(${TEXT_HALF - 28}px, 34% - 4px, ${TEXT_HALF + VERSE_GAP}px)`
+const SQUADS_AT = `max(0px, 17% - ${TEXT_HALF / 2}px)`
+
 /** The backdrop for a view in one of the looks, as one SVG document. */
 export function lookScene(key: LookKey, view: View, now: number, o: SceneOptions): string {
   const lab = o.lab ?? []
@@ -158,7 +170,7 @@ function drawn(key: LookKey, view: View, now: number, o: SceneOptions): string {
   const s = sheet(since, o.motion === 'still' ? 'calm' : o.motion)
   const { ctx, pairs } = context(s, momentOf(view, now, o.poems))
   const d = look.draw(ctx)
-  const words = lab(o, 'noside') ? '' : aside(ctx, look, view, now, o.voyage, o.poems)
+  const words = lab(o, 'noside') ? { high: '', low: '' } : aside(ctx, look, view, now, o.voyage, o.poems)
   const squads = lab(o, 'nosquads') ? '' : fleet(ctx, look, view.fleet)
   const comes = view.phase === 'cruise' && view.from === 'dock' ? s.once('opacity:.2', 'opacity:1', 1.1) : ''
   const strength = Math.min(0.9, 0.35 + Math.max(0, o.veil ?? 0) * 1.75)
@@ -175,8 +187,11 @@ function drawn(key: LookKey, view: View, now: number, o: SceneOptions): string {
     `<svg ${plate}><g ${comes}>${d.back}${d.scene}</g><rect x="-3000" y="400" width="7600" height="205" fill="url(#gSoil)"/><rect x="-3000" y="604" width="7600" height="3000" fill="var(--bg)"/></svg>${ground}` +
     `<svg ${plate}>${d.front}${d.over ?? ''}</svg>` +
     `<svg x="50%" ${fill} style="overflow:visible"><rect x="${-TEXT_HALF - 90}" width="${2 * TEXT_HALF + 116}" height="100%" fill="url(#gDusk)"/>` +
-    `<svg x="${TEXT_HALF + VERSE_GAP}" width="600" height="100%" viewBox="0 0 200 900" preserveAspectRatio="xMinYMin meet" style="overflow:visible"><g transform="translate(${f3(o.side ?? 0)} 0)">${words}</g></svg></svg>` +
-    (squads === '' ? '' : `<svg x="25%" ${fill} style="overflow:visible"><svg x="${-TEXT_HALF / 2 - 300}" width="600" height="100%" viewBox="-100 0 200 900" preserveAspectRatio="xMidYMin meet" style="overflow:visible">${squads}</svg></svg>`) +
+    `<g style="transform-box:view-box;transform:translateX(${WORDS_AT})"><svg width="${STRIP}" height="100%" viewBox="0 0 250 900" preserveAspectRatio="xMinYMin meet" style="overflow:visible"><g transform="translate(${f3(o.side ?? 0)} 0)">${words.high}</g></svg>` +
+    // Kept at its height in the window, however small the strip above it is drawn.
+    (words.low === '' ? '' : `<svg y="48%" width="${STRIP}" height="14%" viewBox="0 432 170 126" preserveAspectRatio="xMinYMin meet" style="overflow:visible"><g transform="translate(${f3(o.side ?? 0)} 0)">${words.low}</g></svg>`) +
+    `</g></svg>` +
+    (squads === '' ? '' : `<g style="transform-box:view-box;transform:translateX(${SQUADS_AT})"><svg width="${STRIP}" height="100%" viewBox="-104 0 208 900" preserveAspectRatio="xMidYMin meet" style="overflow:visible">${squads}</svg></g>`) +
     (o.mark === undefined || o.mark === '' ? '' : `<text x="50%" y="24" text-anchor="middle">${esc(o.mark)}</text>`) +
     `</svg>`
   )
