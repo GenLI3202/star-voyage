@@ -141,12 +141,12 @@ const STAGGER = 0.6
 const SOURCE_GAP = 10
 const HOLD_UNDER_WAY = 52
 /** How long the streaks of a jump play before a calm scene holds them still, in seconds. */
-const JUMP_PLAYS = 15
+const JUMP_PLAYS = 6
 
 /** How far the chart and the jump are raised when the scene has a ground, in the scene's units: what stood at its foot would lie under it. */
 const LIFT = 150
 /** The height over which the scene dissolves into the ground, in pixels. */
-const FADE = 150
+const FADE = 220
 /** How far the harbour's horizon falls from its middle to the window's edge, in pixels, on a window of any width. */
 const SAG = 56
 /** How far below its horizon the small world's body still carries the sky's light, in pixels. */
@@ -264,25 +264,46 @@ function onRoute(fraction: number): { x: number; y: number; deg: number } {
 
 // ---------------------------------------------------------------- pieces
 
+/** One still star: where it stands, how big it is and how bright. */
+type Dot = readonly [x: number, y: number, radius: number, opacity: number]
+
+/**
+ * Still stars, set down as one path for each size and brightness. A line of no
+ * length with round ends is a dot, so a sky of a hundred stars is a dozen
+ * shapes to read and paint where a circle each would be a hundred.
+ */
+function dots(list: readonly Dot[]): string {
+  const alike = new Map<string, string>()
+  for (const [x, y, radius, opacity] of list) {
+    const key = `stroke-width="${f1(Math.round(radius * 5) * 0.4)}" opacity="${f1(Math.round(opacity * 5) / 5)}"`
+    alike.set(key, `${alike.get(key) ?? ''}M${x | 0} ${y | 0}H${x | 0}`)
+  }
+  return [...alike].map(([key, d]) => `<path class="dot" d="${d}" ${key}/>`).join('')
+}
+
 /**
  * A field of stars. With a `motion`, a few of them twinkle, slowly and
  * together; without one the field is still.
  */
 function stars(seed: number, count: number, box: readonly [number, number, number, number], now: number, motion?: Motion): string {
   const r = rng(seed)
+  const still: Dot[] = []
   let out = ''
   for (let i = 0; i < count; i++) {
     const x = box[0] + r() * box[2]
     const y = box[1] + r() * box[3]
     const k = r()
     const rad = k < 0.75 ? 0.7 + r() * 0.5 : k < 0.95 ? 1.2 + r() * 0.6 : 1.9 + r() * 0.7
-    const opacity = f1(0.3 + r() * 0.6)
+    const opacity = 0.3 + r() * 0.6
     const twinkles = r() < 0.06
     const offset = r() * 12
-    const style = twinkles && motion !== undefined ? ` class="tw" style="${loop(6, now / 1000 + offset, 2, motion, 'ease-in-out')}"` : ''
-    out += `<circle cx="${x | 0}" cy="${y | 0}" r="${f1(rad)}" opacity="${opacity}"${style}/>`
+    if (twinkles && motion !== undefined) {
+      out += `<circle cx="${x | 0}" cy="${y | 0}" r="${f1(rad)}" opacity="${f1(opacity)}" class="tw" style="${loop(6, now / 1000 + offset, 2, motion, 'ease-in-out')}"/>`
+    } else {
+      still.push([x, y, rad, opacity])
+    }
   }
-  return `<g class="star">${out}</g>`
+  return `<g class="star">${dots(still)}${out}</g>`
 }
 
 function ship(x: number, y: number, deg: number, flame: number): string {
@@ -438,13 +459,13 @@ function harbour(voyage: Voyage, now: number, flat: number, isOwn: boolean, moti
   const { done } = progress(voyage, now)
   const seconds = now / 1000
   const r = rng(77)
-  let band = ''
+  const band: Dot[] = []
   for (let i = 0; i < 150; i++) {
     const t = r() * 2 - 1
     const g = (r() + r() + r() - 1.5) / 1.5
-    band += `<circle cx="${(800 + t * 1150) | 0}" cy="${(230 + g * 150) | 0}" r="${f1(0.6 + r() * 0.9)}" opacity="${f1(0.25 + r() * 0.6)}"/>`
+    band.push([800 + t * 1150, 230 + g * 150, 0.6 + r() * 0.9, 0.25 + r() * 0.6])
   }
-  const sky = `<g${moving('sky', 900, seconds, 0.5)}><g transform="rotate(-24 800 230)"><ellipse cx="800" cy="230" rx="1250" ry="250" fill="url(#gGal)"/><ellipse cx="800" cy="230" rx="1000" ry="90" fill="url(#gGal)"/><g class="star">${band}</g></g>${stars(53, 120, [-200, -300, 2000, 1200], now, motion)}</g>`
+  const sky = `<g${moving('sky', 900, seconds, 0.5)}><g transform="rotate(-24 800 230)"><ellipse cx="800" cy="230" rx="1250" ry="250" fill="url(#gGal)"/><ellipse cx="800" cy="230" rx="1000" ry="90" fill="url(#gGal)"/><g class="star">${dots(band)}</g></g>${stars(53, 120, [-200, -300, 2000, 1200], now, motion)}</g>`
 
   // Heights are pixels above the window's foot, written as the negative y
   // they are in a drawing whose origin is that foot.
@@ -499,7 +520,7 @@ function soil(flat: number): string {
 
 /** The glow of the engines, low over the ground: the ground's own fade is laid over its lower half. */
 function embers(flat: number, opacity: number, style = ''): string {
-  return `<ellipse${style === '' ? '' : ` class="breath" style="${style}"`} cx="50%" cy="${-(flat + 50)}" rx="36%" ry="130" fill="url(#gFire)" opacity="${f2(opacity)}"/>`
+  return `<ellipse${style === '' ? '' : ` class="breath" style="${style}"`} cx="50%" cy="${-(flat + 96)}" rx="36%" ry="150" fill="url(#gFire)" opacity="${f2(opacity)}"/>`
 }
 
 // ---------------------------------------------------------------- words
@@ -553,7 +574,7 @@ function driftSpan(count: number, holdFor: number): number {
  */
 export function columns(line: string): string[][] {
   const clauses = line
-    .split(/[，。；？！、,.;?!\s]+/u)
+    .split(/[，。；：？！、…—“”‘’,.;:?!\s]+/u)
     .map(clause => [...clause])
     .filter(clause => clause.length > 0)
   const longest = Math.max(7, ...clauses.map(clause => clause.length))
@@ -816,6 +837,7 @@ svg{--star:#cfe0ff;--line:#8fb0e8;--ink:#e3e9f5;--muted:#8a97b0;--fire:#ff7a3c;-
 .orbit{stroke-dasharray:6 5;opacity:.4}.con{opacity:.45}.star{opacity:.75}}
 text{font:11px -apple-system,"PingFang SC","Helvetica Neue",sans-serif;fill:var(--muted);letter-spacing:.08em}
 .star{fill:var(--star)}
+.dot{fill:none;stroke:var(--star);stroke-linecap:round}
 .tw{animation:tw infinite alternate}
 @keyframes tw{from{opacity:.25}to{opacity:1}}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -892,7 +914,7 @@ export function scene(view: View, now: number, o: SceneOptions): string {
   const whole = draw(view, now, moving)
   // Brushed glyphs are heavy: a long poem over a busy transition gives way.
   let fitted = whole.length <= ROOM || view.poem === null ? whole : draw({ ...view, poem: null }, now, moving)
-  if (lab.includes('nostars')) fitted = fitted.replace(/<g class="star">(?:<circle[^>]*\/>)*<\/g>/g, '')
+  if (lab.includes('nostars')) fitted = fitted.replace(/<g class="star">(?:<(?:circle|path)[^>]*\/>)*<\/g>/g, '')
   if (lab.includes('noglow')) fitted = fitted.replace(/<(?:circle|ellipse)[^>]*fill="url\(#g[A-Za-z]+\)"[^>]*\/>/g, '')
   return isStill ? becalm(fitted) : fitted
 }
@@ -985,7 +1007,7 @@ function draw(view: View, now: number, o: SceneOptions): string {
     // Space comes up as the jump begins; a jump drawn again part-way is there already.
     body += raised(`<g style="${view.from === 'work' ? '' : run('show', 1.6, since - 0.5)}">${space(now, motion)}</g>`)
     const breathing = loop(12, now / 1000, 2, motion, 'ease-in-out')
-    if (hasGround) foot += embers(flat, 0.55, breathing) + soil(flat) + leaving
+    if (hasGround) foot += embers(flat, 0.26, breathing) + soil(flat) + leaving
     else {
       body += `<ellipse class="breath" cx="800" cy="960" rx="640" ry="300" fill="url(#gFire)" opacity=".55" style="${breathing}"/>`
       foot += leaving

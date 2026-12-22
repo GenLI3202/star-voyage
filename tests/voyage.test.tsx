@@ -287,7 +287,7 @@ test('typing redraws once it pauses, and never for a key that changes nothing', 
   const clock = mock.clock(on, { now: NOW })
   // A scene that moves all the time is drawn again only when its view changes:
   // the redraws counted here are the camera's alone.
-  mock.store(on, { coolMinutes: 5, motion: 'low' })
+  mock.store(on, { coolMinutes: 5, motion: 'low', edition: 2 })
   on('theme.set', () => ({ value: { isDrawn: true, requestId: 'look' } }))
   on('command.register', () => ({ value: { command: 'voyage' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -651,7 +651,7 @@ test('a poem is set in columns, read from the right', () => {
   expect(columns('他强由他强，清风拂山岗；他横由他横，明月照大江').map(col => col.join(''))).toEqual(['他强由他强 清风拂山岗', '他横由他横 明月照大江'])
   for (const [line] of POEMS) {
     expect(columns(line).length, line).toBeLessThanOrEqual(3)
-    expect(columns(line).flat().join('').replaceAll(' ', ''), line).toBe(line.replace(/[，。；？！、\s]/g, ''))
+    expect(columns(line).flat().join('').replaceAll(' ', ''), line).toBe(line.replace(/[，。；：？！、\s]/g, ''))
   }
 })
 
@@ -1091,12 +1091,13 @@ test('the mod keeps a ground while the glass is off, moves it when asked, and dr
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount(BACKDROP)
   const source = async (): Promise<string> => String((await ui.find({ type: 'Svg' }))?.props.source)
-  // The chart, on its ground: 120 pixels unless told otherwise.
-  expect(await source()).toMatch(/<rect class="veil" x="0" y="-121"/)
+  // The chart, on its ground: 300 pixels unless told otherwise, clear of a
+  // message box with a band and a call over it.
+  expect(await source()).toMatch(/<rect class="veil" x="0" y="-301"/)
 
   // In harbour the world stands on it.
   await run('lab scene=dock')
-  expect(Math.round(horizon(await source()).edge)).toBe(144)
+  expect(Math.round(horizon(await source()).edge)).toBe(324)
   expect(await source()).toContain('class="land"')
 
   // Lower, for someone whose message box is never tall; the others hear of it.
@@ -1117,10 +1118,10 @@ test('the mod keeps a ground while the glass is off, moves it when asked, and dr
   expect(await source()).not.toContain('url(#gSoil)')
 
   // Set elsewhere, it is taken up here.
-  kept.set('ground', 300)
+  kept.set('ground', 260)
   kept.set('rev', NOW + 5)
   await clock.advance(11_000)
-  expect(await source()).toMatch(/<rect class="veil" x="0" y="-301"/)
+  expect(await source()).toMatch(/<rect class="veil" x="0" y="-261"/)
 
   // With the app's glass on there is no slab to hide, and no ground.
   await run('glass 8 0.3')
@@ -1192,4 +1193,67 @@ test('the voyage is set by command, kept for every conversation, and starts on t
   expect(kept.get('voyage')).toMatchObject({ ports: [] })
   expect(await run('')).toContain('（装上那天）')
   await ui.unmount()
+})
+
+// ---------------------------------------------------------------- what it costs
+
+test('a skin set up before edition 2 is moved off the settings that cost the most and showed the slab, once', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const kept = new Map<string, unknown>([['motion', 'low'], ['ground', 120]])
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  on('theme.set', () => ({ value: { isDrawn: true, requestId: 'look' } }))
+  on('command.register', () => ({ value: { command: 'voyage' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(kept.get('motion')).toBe('calm')
+  expect(kept.get('ground')).toBe(300)
+  // The conversations already open hear of it.
+  expect(kept.get('rev')).toBe(NOW)
+
+  // Chosen again afterwards, both are the person's own and stay.
+  kept.set('motion', 'low')
+  kept.set('ground', 120)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(kept.get('motion')).toBe('low')
+  expect(kept.get('ground')).toBe(120)
+})
+
+test('a height or a motion of the person\'s own is not moved', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const kept = new Map<string, unknown>([['motion', 'still'], ['ground', 200]])
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  on('theme.set', () => ({ value: { isDrawn: true, requestId: 'look' } }))
+  on('command.register', () => ({ value: { command: 'voyage' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(kept.get('motion')).toBe('still')
+  expect(kept.get('ground')).toBe(200)
+})
+
+test('the sky is a handful of shapes, not one for every star', () => {
+  for (const [name, state] of Object.entries(STATES)) {
+    const svg = scene({ ...state, poem: null }, NOW, { ...BARE, motion: 'still' })
+    const inSky = [...svg.matchAll(/<g class="star">(.*?)<\/g>/g)].reduce((n, [, body = '']) => n + (body.match(/<(?:circle|path)/g) ?? []).length, 0)
+    expect(inSky, name).toBeLessThan(110)
+  }
+})
+
+test('under way a calm jump plays for a few seconds and then holds still', () => {
+  const jump: View = { ...REST, phase: 'work', from: 'cruise', at: NOW }
+  expect(quietAt(jump, POEMS)).toBe(NOW + 6000)
+})
+
+test('a saying is broken at its colon and its quotes, which no column begins with', () => {
+  expect(columns('有两样东西令我敬畏：头顶的星空，心中的道德律').map(col => col.join(''))).toEqual(['有两样东西令我敬畏', '头顶的星空', '心中的道德律'])
+  for (const [line] of POEMS) for (const col of columns(line)) expect(col.join(''), line).not.toMatch(/[：“”‘’—]/)
 })

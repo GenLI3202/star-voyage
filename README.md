@@ -104,7 +104,7 @@ Dates are `YYYY-MM-DD`. The destination name takes up to 6 characters; up to 8 h
 - `/voyage` — status: voyage, squads seen, how this conversation is reported.
 - `/voyage dock` — into harbour now; `/voyage poem` — a poem now.
 - `/voyage motion low|full|calm|still` — animation. `calm` (default) moves only while something happens; `low` redraws a few times a second; `full` is smooth; `still` never moves.
-- `/voyage ground <px>` — how much of the window's foot is given to the message box; see *The ground*. Default 120.
+- `/voyage ground <px>` — how much of the window's foot is given to the message box; see *The ground*. Default 300.
 - `/voyage glass off` (default) or `/voyage glass <blur 0–64> <opacity 0–1>` — the app's glass panels. `/voyage veil <0–0.8>` sets the scene's own veil.
 - `/voyage side <offset>` — move the side column, which stands just right of the conversation's text, further out (up to 200) or a little in (down to −10). With the left sidebar open the text moves right and can run under the poem: `/voyage side 90` clears it.
 - `/voyage fleet on|off` — squads; `/voyage warm <minutes>` — how long after its last activity a conversation still shows as a squad.
@@ -115,7 +115,7 @@ Dates are `YYYY-MM-DD`. The destination name takes up to 6 characters; up to 8 h
 
 With the glass off, the app lays an opaque slab of the page colour behind the message box, from its top edge to the bottom of the window. It grows with the box (cards above it, a pasted image, several lines), and the skin is told neither that it is there nor how tall it is. Over a planet or a glow it looks like a black box cut out of the picture.
 
-So the skin paints the bottom of the window in that same colour, and the slab vanishes into it. The default, 120 px, covers a one-line message box and the status line. If you often paste images or have cards above the box, raise it to 250–380. `/voyage ground 0` leaves no ground. With the glass on there is no slab and this setting does nothing.
+So the skin paints the bottom of the window in that same colour, and the slab vanishes into it. The default, 300 px, covers a message box with another mod's band, the working line and a voice call above it (246 px, measured). If yours is always one line, `/voyage ground 120` gives the scene more room. `/voyage ground 0` leaves no ground. With the glass on there is no slab and this setting does nothing.
 
 ## Squads
 

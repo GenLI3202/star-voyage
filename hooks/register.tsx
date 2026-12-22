@@ -90,11 +90,14 @@ type Row = {
 
 /**
  * How much of the window's foot the scene gives up to the page's colour, in
- * pixels, and the most it can be asked to. 120 clears a one-line message box
- * and the status line; a box with a card or a picture above it wants 250–380.
+ * pixels, and the most it can be asked to. 300 clears a message box with
+ * another mod's band, the working line and a voice call over it (246 pixels,
+ * measured); anything taller meets only the last of the fade above it.
  */
-const GROUND = 120
+const GROUND = 300
 const GROUND_MOST = 700
+/** The edition of the settings: `renew` moves older ones on. */
+const EDITION = 2
 /**
  * How far `/voyage side` moves the side column, in the strip's units. It
  * stands hard by the text already: a little way in, and a long way out.
@@ -1026,6 +1029,27 @@ async function keepPlan($: EngineInterface, plan: Plan): Promise<string> {
   return voyageWords()
 }
 
+/**
+ * Settings from before edition 2 are moved on, once. `low` then kept the scene
+ * moving all through a turn, which holds three times the graphics memory of a
+ * still one; and a ground of 120 was lower than the message box with anything
+ * over it, so the app's slab cut the scene. Whatever is chosen after this is
+ * the person's own and stays.
+ */
+async function renew($: EngineInterface): Promise<void> {
+  const edition = Number(await $.store.get('edition'))
+
+  if (Number.isFinite(edition) && edition >= EDITION) {
+    return
+  }
+  const isCostly = (await $.store.get('motion')) === 'low'
+  const isLow = (await $.store.get('ground')) === 120
+  await $.store.set('edition', EDITION)
+
+  if (isCostly) await keep($, 'motion', 'calm')
+  if (isLow) await keep($, 'ground', GROUND)
+}
+
 /** Keeps a setting, and marks the settings as changed so every other conversation reads them again. */
 async function keep($: EngineInterface, key: string, value: unknown): Promise<void> {
   await $.store.set(key, value)
@@ -1162,6 +1186,7 @@ export const register: Register = on => {
     if (unpainted !== undefined) {
       $.ui.toast(unpainted)
     }
+    await renew($).catch(() => undefined)
     await loadSettings($)
     ship.folder = await folderName($)
     ship.lastActive = await $.clock.now()
